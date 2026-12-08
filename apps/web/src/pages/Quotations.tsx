@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, CheckCircle2, FileDown, Plus, Send, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, CheckCircle2, FileDown, PenLine, Plus, Send, Trash2, Wand2 } from 'lucide-react';
 import { QUOTE_ITEM_KINDS } from '@solar/shared';
 import { del, patch, post, useApi } from '../lib/api';
 import { useAuth, useToast } from '../lib/app';
@@ -15,9 +15,11 @@ export function QuotationsPage() {
   const { can } = useAuth();
   const { run } = useAction();
   const [deleting, setDeleting] = useState<any>(null);
+  const nav = useNavigate();
   return (
     <div>
-      <PageHeader title="Quotations" subtitle="Totals are computed on the server in integer paise. Discounts above the threshold need manager approval before issue." />
+      <PageHeader title="Quotations" subtitle="Prepare a quotation manually or with AI, then review and save it as a draft."
+        actions={can('quotations', 'create') && <Button variant="primary" icon={<Plus className="size-4" />} onClick={() => nav('/quotations/new')}>Prepare quotation</Button>} />
       <Card padded={false}>
         <div className="px-3 pt-2">
           <Tabs<Tab>
@@ -81,7 +83,7 @@ export function QuotationsPage() {
               </tbody>
             </table>
           ) : (
-            <Empty title="No quotations" hint="Create a quotation from a qualified lead's Quotations tab." />
+            <Empty title="No quotations" hint="Choose Prepare quotation to create one manually or with AI for a qualified lead." />
           ))}
       </Card>
       <ConfirmModal
@@ -106,12 +108,67 @@ export function QuotationsPage() {
 }
 
 type Line = { kind: string; description: string; quantity: string; unitPrice: string };
+type PreparationMode = 'manual' | 'ai';
+type AiProposal = { capacityKw: number; items: { kind: string; description: string; quantity: number; unitPricePaise: number }[]; discountBps: number; taxBps: number; notes: string; summary: string; assumptions: string[]; totals: any };
+
+function PreparationMethod({ value, onChange }: { value: PreparationMode; onChange: (mode: PreparationMode) => void }) {
+  return <div className="grid gap-3 sm:grid-cols-2" role="group" aria-label="Preparation method">
+    {([
+      { mode: 'manual' as const, title: 'Create manually', text: 'Choose a package or add your own items, quantities and prices.', icon: <PenLine className="size-5" /> },
+      { mode: 'ai' as const, title: 'Use AI', text: 'Describe the requirement. Review an editable suggestion from your price list.', icon: <Wand2 className="size-5" /> },
+    ]).map((choice) => <button key={choice.mode} type="button" aria-pressed={value === choice.mode} onClick={() => onChange(choice.mode)}
+      className={`flex gap-3 rounded-2xl border p-4 text-left ${value === choice.mode ? 'border-ink bg-white' : 'border-line bg-white/60 hover:bg-white/90'}`}>
+      <span className="mt-0.5 shrink-0">{choice.icon}</span><span><span className="block text-sm font-semibold text-ink">{choice.title}</span><span className="mt-1 block text-xs leading-relaxed text-ink-muted">{choice.text}</span></span>
+    </button>)}
+  </div>;
+}
+
+function QuotePreparationChooser() {
+  const nav = useNavigate();
+  const { can } = useAuth();
+  const [mode, setMode] = useState<PreparationMode>('manual');
+  const [search, setSearch] = useState('');
+  const [query, setQuery] = useState('');
+  const [selected, setSelected] = useState('');
+  const leads = useApi<{ total: number; items: { id: string; leadNo: string; fullName: string; city: string; capacityKw: number | null }[] }>(can('quotations', 'create') ? `/quotations/eligible-leads?q=${encodeURIComponent(query)}` : null);
+  if (!can('quotations', 'create')) return <ErrorBox error={{ status: 403, message: 'Your role cannot prepare quotations.' }} />;
+  return <div className="mx-auto max-w-3xl space-y-5">
+    <PageHeader title="Prepare quotation" subtitle="Choose a qualified customer, then prepare the quotation manually or with AI." />
+    <Card title="Customer">
+      <form className="mb-4 flex gap-2" onSubmit={(event) => { event.preventDefault(); setQuery(search.trim()); setSelected(''); }}>
+        <input className="input" aria-label="Search customers" placeholder="Search name, lead number or city" value={search} maxLength={120} onChange={(event) => setSearch(event.target.value)} />
+        <Button type="submit">Search</Button>
+      </form>
+      <ErrorBox error={leads.error} onRetry={leads.reload} />
+      {leads.loading && !leads.data && <Loading />}
+      {leads.data && <Field label="Customer / qualified lead"><select className="input" aria-label="Customer / qualified lead" value={selected} onChange={(event) => setSelected(event.target.value)}>
+        <option value="">Select a customer</option>
+        {leads.data.items.map((lead) => <option key={lead.id} value={lead.id}>{lead.fullName} · {lead.leadNo} · {lead.city}{lead.capacityKw ? ` · ${lead.capacityKw} kW` : ''}</option>)}
+      </select></Field>}
+      {leads.data && !leads.data.items.length && <Empty title="No eligible customers found" hint="Try another search, or qualify a lead before preparing its quotation." />}
+      {leads.data && leads.data.total > 100 && <p className="mt-2 text-xs text-ink-muted">Showing the first 100 customers. Search to find another customer.</p>}
+    </Card>
+    <Card title="How would you like to prepare it?"><PreparationMethod value={mode} onChange={setMode} /></Card>
+    <div className="flex justify-end"><Button variant="primary" disabled={!selected || leads.loading || !leads.data?.items.some((lead) => lead.id === selected)} onClick={() => nav(`/quotations/new?leadId=${encodeURIComponent(selected)}&mode=${mode}`)}>
+      {mode === 'ai' ? 'Continue with AI' : 'Continue manually'}
+    </Button></div>
+  </div>;
+}
 
 export function QuoteBuilderPage() {
   const { id } = useParams();
   const [params] = useSearchParams();
+  const leadId = params.get('leadId');
+  if (!id && !leadId) return <QuotePreparationChooser />;
+  return <QuoteEditor key={id ?? leadId!} />;
+}
+
+function QuoteEditor() {
+  const { id } = useParams();
+  const [params] = useSearchParams();
   const nav = useNavigate();
   const toast = useToast();
+  const { can } = useAuth();
   const catalog = useApi<any>('/quotations/catalog');
   const existing = useApi<any>(id ? `/quotations/${id}` : null);
   const leadId = existing.data?.leadId ?? params.get('leadId');
@@ -121,6 +178,12 @@ export function QuoteBuilderPage() {
   const [totals, setTotals] = useState<any>(null);
   const [busy, setBusy] = useState(false);
   const [init, setInit] = useState(false);
+  const [mode, setMode] = useState<PreparationMode>(params.get('mode') === 'ai' ? 'ai' : 'manual');
+  const [instructions, setInstructions] = useState('');
+  const [aiBusy, setAiBusy] = useState(false);
+  const [aiError, setAiError] = useState<Error | null>(null);
+  const [proposal, setProposal] = useState<AiProposal | null>(null);
+  const [aiApplied, setAiApplied] = useState(false);
 
   useEffect(() => {
     if (init || !catalog.data) return;
@@ -133,9 +196,9 @@ export function QuoteBuilderPage() {
       setF({ capacityKw: String(q.capacityKw), address: q.address, discountPct: String(q.discountBps / 100), taxPct: String(q.taxBps / 100), validUntil: q.validUntil, estInstallDate: q.estInstallDate ?? '', notes: q.notes, terms: q.terms });
     } else {
       const kw = lead.data.lead.requirementKw ?? 3;
-      const pkg = catalog.data.packages.reduce((b: any, p: any) => (Math.abs(p.capacityKw - kw) < Math.abs(b.capacityKw - kw) ? p : b));
-      applyPackage(pkg.id);
-      setF((x) => ({ ...x, capacityKw: String(pkg.capacityKw), address: lead.data.lead.address, taxPct: String(d.defaultTaxBps / 100), validUntil: istToday(d.validityDays), estInstallDate: istToday(21), terms: d.defaultTerms }));
+      const pkg = catalog.data.packages.reduce((b: any, p: any) => (!b || Math.abs(p.capacityKw - kw) < Math.abs(b.capacityKw - kw) ? p : b), null);
+      if (pkg) applyPackage(pkg.id);
+      setF((x) => ({ ...x, capacityKw: String(pkg?.capacityKw ?? kw), address: lead.data.lead.address, taxPct: String(d.defaultTaxBps / 100), validUntil: istToday(d.validityDays), estInstallDate: '', terms: d.defaultTerms }));
     }
     setInit(true);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -183,6 +246,25 @@ export function QuoteBuilderPage() {
     }
   };
 
+  const generate = async () => {
+    setAiBusy(true);
+    setAiError(null);
+    setProposal(null);
+    try { setProposal(await post<AiProposal>('/quotations/ai-draft', { leadId, instructions })); }
+    catch (error) { setAiError(error instanceof Error ? error : new Error('Could not generate a draft. Please retry.')); }
+    finally { setAiBusy(false); }
+  };
+
+  const applySuggestion = () => {
+    if (!proposal) return;
+    setLines(proposal.items.map((item) => ({ kind: item.kind, description: item.description, quantity: String(item.quantity), unitPrice: String(item.unitPricePaise / 100) })));
+    setF((current) => ({ ...current, capacityKw: String(proposal.capacityKw), discountPct: String(proposal.discountBps / 100), taxPct: String(proposal.taxBps / 100), notes: proposal.notes }));
+    setAiApplied(true);
+    setProposal(null);
+    toast.success('AI suggestion applied. Review the quotation before saving.');
+  };
+
+  if (!can('quotations', 'create')) return <ErrorBox error={{ status: 403, message: 'Your role cannot prepare quotations.' }} />;
   if (catalog.error || existing.error || lead.error) return <ErrorBox error={catalog.error ?? existing.error ?? lead.error} />;
   if (!init) return <Loading />;
   const upLine = (i: number, k: keyof Line, v: string) => setLines(lines.map((l, j) => (j === i ? { ...l, [k]: v } : l)));
@@ -193,14 +275,32 @@ export function QuoteBuilderPage() {
         <ArrowLeft className="size-4" /> Back
       </button>
       <PageHeader
-        title={id ? `Edit ${existing.data.quoteNo} v${existing.data.version}` : 'New quotation'}
-        subtitle={`For ${lead.data?.lead.fullName ?? existing.data?.customerName} · pricing is configurable sample data, not a market claim`}
+        title={id ? `Edit ${existing.data.quoteNo} v${existing.data.version}` : 'Prepare quotation'}
+        subtitle={`For ${lead.data?.lead.fullName ?? existing.data?.customerName} · review items and prices before saving a draft`}
         actions={
-          <Button variant="primary" loading={busy} onClick={save} disabled={!payload.items.length}>
+          <Button variant="primary" loading={busy} onClick={save} disabled={!payload.items.length || aiBusy || (!id && mode === 'ai' && !aiApplied)}>
             Save draft
           </Button>
         }
       />
+      <div className="mb-5 space-y-4">
+        <PreparationMethod value={mode} onChange={setMode} />
+        {mode === 'ai' && <Card title="Prepare with AI" subtitle="Describe the system size and inclusions. AI will suggest items from your configured price list; you stay in control of the draft.">
+          <Field label="What should this quotation include?"><textarea className="input min-h-24" aria-label="Quotation requirements for AI" maxLength={2000} value={instructions} onChange={(event) => setInstructions(event.target.value)} placeholder="For example: a 5 kW rooftop system with installation, net-metering support and remote monitoring. No discount." /></Field>
+          {!catalog.data.aiAvailable && <p className="mt-3 text-sm text-ink-muted">AI drafting is not connected yet. Choose Create manually to continue.</p>}
+          <ErrorBox error={aiError} />
+          <div className="mt-3 flex flex-wrap items-center gap-3"><Button icon={<Wand2 className="size-4" />} loading={aiBusy} disabled={!catalog.data.aiAvailable || instructions.trim().length < 5 || busy} onClick={generate}>{proposal || aiApplied ? 'Generate another suggestion' : 'Generate suggestion'}</Button><span className="text-xs text-ink-muted">Nothing is saved or sent when you generate.</span></div>
+          {proposal && <div className="mt-5 space-y-3 rounded-xl border border-line bg-white/80 p-4" aria-live="polite">
+            <h3 className="font-semibold text-ink">Review AI suggestion</h3><p className="text-sm text-ink-muted">{proposal.summary}</p>
+            <ul className="space-y-2 text-sm">{proposal.items.map((item, index) => <li key={index} className="flex justify-between gap-3"><span>{item.quantity} × {item.description}</span><span className="shrink-0 tabular-nums">{formatINR(Math.round(item.quantity * item.unitPricePaise))}</span></li>)}</ul>
+            {!!proposal.assumptions.length && <div><p className="text-xs font-medium text-ink-muted">Check these assumptions</p><ul className="mt-1 list-disc space-y-1 pl-5 text-sm text-ink-muted">{proposal.assumptions.map((assumption, index) => <li key={index}>{assumption}</li>)}</ul></div>}
+            <TotalsTable q={proposal.totals} discountBps={proposal.discountBps} taxBps={proposal.taxBps} />
+            {proposal.totals.requiresApproval && <p className="text-sm text-amber-900">This discount requires manager approval before sending.</p>}
+            <Button variant="primary" onClick={applySuggestion}>Use suggestion in quotation</Button>
+          </div>}
+        </Card>}
+        {mode === 'ai' && aiApplied && <p className="text-sm text-ink-muted">AI suggestion applied below. You can edit every line before saving.</p>}
+      </div>
       <div className="grid gap-5 lg:grid-cols-3">
         <div className="space-y-5 lg:col-span-2">
           <Card

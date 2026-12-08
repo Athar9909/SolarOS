@@ -32,6 +32,8 @@ export const config = {
   demoMode: (process.env.DEMO_MODE ?? 'true') === 'true',
   sessionHours: Number(process.env.SESSION_HOURS ?? 12),
   sessionSecret: process.env.SESSION_SECRET ?? '',
+  aiGatewayApiKey: process.env.AI_GATEWAY_API_KEY ?? '',
+  aiQuoteModel: process.env.AI_QUOTE_MODEL ?? 'openai/gpt-4.1-mini',
   cookieSecure: (process.env.COOKIE_SECURE ?? String(isVercel)) === 'true',
   webhooksEnabled: process.env.WEBHOOKS_ENABLED === 'true',
   webhookSecret: process.env.WEBHOOK_SHARED_SECRET ?? '',

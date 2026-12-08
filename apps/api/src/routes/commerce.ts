@@ -27,7 +27,8 @@ import {
   voidInvoice,
 } from '../services/finance.js';
 import { invoicePdf, quotationPdf, receiptPdf } from '../services/pdf.js';
-import { createQuote, deleteDraftQuote, priceQuote, quoteAction, quoteDetail, updateQuote } from '../services/quotes.js';
+import { createQuote, deleteDraftQuote, priceQuote, QUOTABLE_STAGES, quoteAction, quoteDetail, updateQuote } from '../services/quotes.js';
+import { aiDraftInput, generateQuoteDraft, quoteAiAvailable } from '../services/quoteAssistant.js';
 import { employeeMetrics, financeReport, overview, parseRange } from '../services/reports.js';
 import { param, parse, qnum, qs } from './helpers.js';
 
@@ -118,7 +119,24 @@ commerceRouter.post('/quotations/calculate', (req, res) => {
 commerceRouter.get('/quotations/catalog', (req, res) => {
   ctxOf(req);
   const s = db().settings;
-  res.json({ pricing: s.pricing, packages: s.packages, defaults: s.quotation });
+  res.json({ pricing: s.pricing, packages: s.packages, defaults: s.quotation, aiAvailable: quoteAiAvailable() });
+});
+
+commerceRouter.get('/quotations/eligible-leads', (req, res) => {
+  const ctx = ctxOf(req);
+  authorize(ctx, 'quotations', 'create');
+  const d = db();
+  const inScope = leadFilter(ctx, 'quotations', 'create');
+  const accepted = new Set(d.quotations.filter((q) => q.status === 'ACCEPTED').map((q) => q.leadId));
+  const search = (qs(req, 'q') ?? '').toLowerCase().slice(0, 120);
+  const leads = d.leads.filter((lead) => QUOTABLE_STAGES.includes(lead.stage) && !accepted.has(lead.id) && inScope(lead))
+    .filter((lead) => !search || `${lead.fullName} ${lead.leadNo} ${lead.city}`.toLowerCase().includes(search))
+    .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+  res.json({ total: leads.length, items: leads.slice(0, 100).map((lead) => ({ id: lead.id, leadNo: lead.leadNo, fullName: lead.fullName, city: lead.city, capacityKw: lead.requirementKw ?? lead.systemInterestKw })) });
+});
+
+commerceRouter.post('/quotations/ai-draft', async (req, res) => {
+  res.json(await generateQuoteDraft(ctxOf(req), aiDraftInput.parse(req.body)));
 });
 
 commerceRouter.post('/quotations', (req, res) => {

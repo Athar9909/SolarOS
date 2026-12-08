@@ -182,3 +182,25 @@ Background timers do not run in the Vercel entry point. Use the existing
 administrator **Run jobs** control for demo automation. File uploads must fit
 Vercel's function request limit (4.5 MB including multipart overhead), even
 though the local demo permits 10 MB files.
+
+## 7. Prepare a quotation
+
+Open **Quotations → Prepare quotation**, select a qualified customer, and choose
+**Create manually** or **Use AI**. The same options are available from a lead's
+Quotations tab. Only qualified, survey, quotation-sent and negotiation leads in
+your quotation permissions are eligible; leads with accepted quotations are excluded.
+
+Manual preparation supports packages, price-list items and custom lines. AI
+preparation accepts a plain-language requirement and returns a preview of catalog
+items, quantities, assumptions and totals. Choose **Use suggestion in quotation**
+to fill the editor, review or edit it, then **Save draft**. Generation never saves,
+approves or sends a quotation. Prices and taxes come from the configured catalog
+and quotation policy, and manager approval still applies to discounts above the threshold.
+
+The server calls Vercel AI Gateway using project OIDC authentication on Vercel.
+For local development, configure `AI_GATEWAY_API_KEY` privately. The default model
+is `openai/gpt-4.1-mini`; `AI_QUOTE_MODEL` can select another compatible model with
+JSON Schema output support. AI Gateway credits must be available. Provider errors
+leave the editor intact, and manual preparation stays available. Only requirement
+capacity, city, budget, configured products and the user's instructions are sent
+to the model; the server does not add customer names, phone numbers or addresses.

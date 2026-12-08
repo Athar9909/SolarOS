@@ -721,7 +721,7 @@ function QuotesTab({ data }: { data: any }) {
       actions={
         canCreate && (
           <Button size="sm" variant="primary" icon={<Plus className="size-3.5" />} onClick={() => nav(`/quotations/new?leadId=${data.lead.id}`)}>
-            New quotation
+            Prepare quotation
           </Button>
         )
       }

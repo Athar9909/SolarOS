@@ -27,6 +27,18 @@ export interface QuoteInput {
   estInstallDate?: string | null;
 }
 
+export const QUOTABLE_STAGES = ['QUALIFIED', 'SURVEY', 'QUOTATION_SENT', 'NEGOTIATION'];
+
+export function leadForQuotation(ctx: Ctx, leadId: string): Lead {
+  const d = db();
+  const lead = d.leads.find((l) => l.id === leadId);
+  if (!lead) throw notFound('Lead');
+  requireLeadAccess(ctx, lead, 'quotations', 'create');
+  if (!QUOTABLE_STAGES.includes(lead.stage)) throw illegal('Quotations can be prepared once the lead is qualified');
+  if (d.quotations.some((q) => q.leadId === lead.id && q.status === 'ACCEPTED')) throw conflict('This lead already has an accepted quotation');
+  return lead;
+}
+
 export function priceQuote(d: DB, items: QuoteItemInput[], discountBps: number, taxBps: number) {
   if (!items.length) throw badRequest('Add at least one line item', { items: 'Required' });
   for (const [i, it] of items.entries()) {
@@ -55,11 +67,7 @@ function applyPricing(d: DB, q: Quotation, input: { items: QuoteItemInput[]; dis
 
 export function createQuote(ctx: Ctx, input: QuoteInput) {
   return tx((d) => {
-    const lead = d.leads.find((l) => l.id === input.leadId);
-    if (!lead) throw notFound('Lead');
-    requireLeadAccess(ctx, lead, 'quotations', 'create');
-    if (!['QUALIFIED', 'SURVEY', 'QUOTATION_SENT', 'NEGOTIATION'].includes(lead.stage)) throw illegal('Quotations can be prepared once the lead is qualified');
-    if (d.quotations.some((q) => q.leadId === lead.id && q.status === 'ACCEPTED')) throw conflict('This lead already has an accepted quotation');
+    const lead = leadForQuotation(ctx, input.leadId);
     const s = d.settings.quotation;
     const q: Quotation = stamp({
       quoteNo: nextNumber(d, 'quote', 'SQ', 4, true),
