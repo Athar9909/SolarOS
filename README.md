@@ -143,4 +143,27 @@ Key rules:
 - **"Could not start the API on port 4000"**: another instance is still running. Stop it, or set `PORT` in `.env`. If you change the port, update `vite.config.ts` too.
 - **The data looks odd after experimenting**: use Settings → Reset demo data, or stop the server and run `npm run reset`.
 - **A PDF shows "Rs." instead of "₹"**: this is intentional. The built-in PDF fonts have no rupee glyph; the web UI uses ₹.
-# SolarOS
+## 6. Vercel demo deployment
+
+Deploy this repository as **one Vercel project** with the Root Directory left at
+the repository root (`.`). `vercel.json` sets the install command (`npm ci`),
+build command (`npm run build`), and output directory (`apps/web/dist`). The React
+frontend is served as static files; `/api/*` runs the Express API as one Node.js
+function. Frontend routes such as `/leads` also work when opened directly.
+
+Connect `Athar9909/SolarOS`, choose the `main` production branch, and deploy. For
+an existing project, remove any `apps/web` Root Directory override before
+redeploying. Both the web UI and `/api/v1/health` should return successfully.
+Sign in with `admin@solaros.example` and `Demo@123`, or choose a demo account.
+
+This is a **temporary demo**, using `/tmp/solaros` for the JSON database, uploads,
+and generated PDFs. Data and sessions can reset on a cold start or redeployment,
+and separate function instances have separate data. Use a persistent database
+and object storage before relying on saved records. Do not set `DATA_DIR` to a
+repository path on Vercel, because the deployed files are read-only. HTTPS
+cookies are enabled automatically on Vercel. Live webhooks remain disabled.
+
+Background timers do not run in the Vercel entry point. Use the existing
+administrator **Run jobs** control for demo automation. File uploads must fit
+Vercel's function request limit (4.5 MB including multipart overhead), even
+though the local demo permits 10 MB files.

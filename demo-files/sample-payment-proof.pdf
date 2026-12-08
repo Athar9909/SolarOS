@@ -1,0 +1,43 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 5 0 R >> >> /Contents 6 0 R >>
+endobj
+4 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>
+endobj
+6 0 obj
+<< /Length 321 >>
+stream
+BT /F2 18 Tf 50 790 Td (Payment Advice - SAMPLE) Tj ET
+0.85 0.47 0.04 rg 50 760 495 22 re f
+BT /F2 10 Tf 1 1 1 rg 58 767 Td (SAMPLE / FICTIONAL DOCUMENT - FOR DEMO ONLY) Tj ET
+BT /F1 11 Tf 0 0 0 rg 50 735 Td 16 TL
+(UPI transfer: Rs. 54,000.00) '
+(Reference: UPI-DEMO-0001) '
+(Fictional document for a software demo.) '
+ET
+endstream
+endobj
+xref
+0 7
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000251 00000 n 
+0000000321 00000 n 
+0000000396 00000 n 
+trailer
+<< /Size 7 /Root 1 0 R >>
+startxref
+768
+%%EOF

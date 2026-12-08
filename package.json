@@ -1,0 +1,28 @@
+{
+  "name": "solar-crm-poc",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Solar CRM — POC demo workspace (React + Node.js)",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c green,cyan \"npm run dev -w @solar/api\" \"npm run dev -w @solar/web\"",
+    "build": "npm run build -w @solar/web",
+    "start": "npm run start -w @solar/api",
+    "demo": "npm run build && npm run start",
+    "seed": "npm run seed -w @solar/api",
+    "reset": "npm run seed -w @solar/api",
+    "demo-files": "npm run demo-files -w @solar/api",
+    "typecheck": "npm run typecheck -w @solar/shared && npm run typecheck -w @solar/api && npm run typecheck -w @solar/web && tsc --noEmit -p tsconfig.json",
+    "test": "npm run test -w @solar/api"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2"
+  },
+  "engines": {
+    "node": ">=20.15"
+  }
+}
