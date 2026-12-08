@@ -1,4 +1,5 @@
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import bcrypt from 'bcryptjs';
@@ -7,7 +8,7 @@ import { replaceDb } from '../db/store.js';
 import type { Activity, ActivityType, DB, Document, Invoice, Lead, Order, Payment, Quotation, Settings, User } from '../db/types.js';
 import { config } from '../lib/config.js';
 import { addDays, istDate, istDayStartUtc } from '../lib/time.js';
-import { nextNumber, uid } from '../lib/util.js';
+import { nextNumber } from '../lib/util.js';
 import { DEFAULT_ROLES } from './roles.js';
 import { minimalPdf, samplePng } from './samplefiles.js';
 
@@ -73,6 +74,16 @@ function rng(seed: number) {
 }
 
 export function buildSeedDb(): DB {
+  // Only fictional seed records use deterministic IDs. New user records still use
+  // random UUIDs. Stable sample URLs must resolve across fresh Vercel instances.
+  let sequence = 0;
+  const uid = () => {
+    const bytes = crypto.createHash('sha1').update(`solaros-demo-v1:${sequence++}`).digest().subarray(0, 16);
+    bytes[6] = (bytes[6] & 0x0f) | 0x50;
+    bytes[8] = (bytes[8] & 0x3f) | 0x80;
+    const hex = bytes.toString('hex');
+    return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
+  };
   const nowMs = Date.now();
   const nowIsoStr = new Date(nowMs).toISOString();
   const rand = rng(20261207);

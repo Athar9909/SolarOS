@@ -66,6 +66,12 @@ it('reports upstream authentication and credit failures without logging the user
   await assert.rejects(generateQuoteDraft(ctx, input, async () => Response.json({}, { status: 402 })), { status: 503, code: 'AI_CREDITS_REQUIRED' });
 });
 
+it('explains when Vercel account verification is required for AI drafting', async () => {
+  const manager = d.users.find((user) => user.email === 'manager@solaros.example')!;
+  const managerCtx = { user: manager, role: d.roles.find((role) => role.id === manager.roleId)!, requestId: null };
+  await assert.rejects(generateQuoteDraft(managerCtx, input, async () => Response.json({ error: { type: 'customer_verification_required' } }, { status: 403 })), { status: 503, code: 'AI_SETUP_REQUIRED' });
+});
+
 it('lists only eligible customers within the quotation creator scope', async () => {
   const login = await fetch(`${base}/api/v1/auth/login`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'amit@solaros.example', password: 'Demo@123' }) });
   assert.equal(login.status, 200);
@@ -84,4 +90,16 @@ it('lists only eligible customers within the quotation creator scope', async () 
   }
   const forbidden = await fetch(`${base}/api/v1/quotations/ai-draft`, { method: 'POST', headers, body: '{}' });
   assert.notEqual(forbidden.status, 200);
+});
+
+it('keeps fictional customer and quotation URLs stable across fresh demo instances', () => {
+  const first = buildSeedDb();
+  const originalNow = Date.now;
+  let second: ReturnType<typeof buildSeedDb>;
+  try {
+    Date.now = () => originalNow() + 3 * 60 * 60 * 1000;
+    second = buildSeedDb();
+  } finally { Date.now = originalNow; }
+  assert.deepEqual(second.leads.map((lead) => [lead.leadNo, lead.id]), first.leads.map((lead) => [lead.leadNo, lead.id]));
+  assert.deepEqual(second.quotations.map((quote) => [quote.quoteNo, quote.id, quote.leadId]), first.quotations.map((quote) => [quote.quoteNo, quote.id, quote.leadId]));
 });

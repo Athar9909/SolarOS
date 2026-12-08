@@ -200,7 +200,8 @@ and quotation policy, and manager approval still applies to discounts above the 
 The server calls Vercel AI Gateway using project OIDC authentication on Vercel.
 For local development, configure `AI_GATEWAY_API_KEY` privately. The default model
 is `openai/gpt-4.1-mini`; `AI_QUOTE_MODEL` can select another compatible model with
-JSON Schema output support. AI Gateway credits must be available. Provider errors
+JSON Schema output support. AI Gateway credits must be available, and the account
+owner may need to complete AI Gateway verification in Vercel. Provider errors
 leave the editor intact, and manual preparation stays available. Only requirement
 capacity, city, budget, configured products and the user's instructions are sent
 to the model; the server does not add customer names, phone numbers or addresses.

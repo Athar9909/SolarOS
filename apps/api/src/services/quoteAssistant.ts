@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { db } from '../db/store.js';
 import { config, isVercel } from '../lib/config.js';
 import { AppError } from '../lib/errors.js';
+import { log } from '../lib/log.js';
 import type { Ctx } from './core.js';
 import { leadForQuotation, priceQuote } from './quotes.js';
 
@@ -61,8 +62,12 @@ export async function generateQuoteDraft(ctx: Ctx, input: z.infer<typeof aiDraft
       }),
     });
     if (!response.ok) {
-      const code = response.status === 402 ? 'AI_CREDITS_REQUIRED' : 'AI_UNAVAILABLE';
-      const message = response.status === 402 ? 'AI drafting has reached its usage limit. Ask an administrator to check AI credits, or continue manually.' : 'AI drafting is unavailable right now. Please retry or prepare the quotation manually.';
+      const detail = await response.json().catch(() => null) as { error?: { type?: string } } | null;
+      const providerCode = detail?.error?.type;
+      const setupRequired = response.status === 403 && providerCode === 'customer_verification_required';
+      log.warn('quotation.ai_provider_error', { status: response.status, errorType: typeof providerCode === 'string' && /^[a-z_]{1,80}$/.test(providerCode) ? providerCode : 'unknown' });
+      const code = setupRequired ? 'AI_SETUP_REQUIRED' : response.status === 402 ? 'AI_CREDITS_REQUIRED' : 'AI_UNAVAILABLE';
+      const message = setupRequired ? 'AI drafting needs administrator activation. You can prepare this quotation manually in the meantime.' : response.status === 402 ? 'AI drafting has reached its usage limit. Ask an administrator to check AI credits, or continue manually.' : 'AI drafting is unavailable right now. Please retry or prepare the quotation manually.';
       throw new AppError(response.status === 429 ? 429 : 503, code, message);
     }
     const result = await response.json() as { choices?: { message?: { content?: string } }[] };
