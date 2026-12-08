@@ -9,8 +9,9 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "concurrently -k -n api,web -c green,cyan \"npm run dev -w @solar/api\" \"npm run dev -w @solar/web\"",
-    "build": "npm run build -w @solar/web",
+    "prepare": "npm run build -w @solar/shared",
+    "dev": "concurrently -k -n shared,api,web -c yellow,green,cyan \"npm run dev -w @solar/shared\" \"npm run dev -w @solar/api\" \"npm run dev -w @solar/web\"",
+    "build": "npm run build -w @solar/shared && npm run build -w @solar/web",
     "start": "npm run start -w @solar/api",
     "demo": "npm run build && npm run start",
     "seed": "npm run seed -w @solar/api",
@@ -23,6 +24,6 @@
     "concurrently": "^9.1.2"
   },
   "engines": {
-    "node": ">=20.15"
+    "node": "22.x"
   }
 }

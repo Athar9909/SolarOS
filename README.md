@@ -13,7 +13,7 @@ It is a **sample workspace**: every person, phone number, address, price and doc
 
 ## 1. Run it
 
-Requirements: **Node.js 20.15+** (22 LTS recommended) and npm 10+. No database or Docker is needed.
+Requirements: **Node.js 22** and npm 10+. No database or Docker is needed.
 
 ```bash
 npm install
@@ -150,6 +150,8 @@ the repository root (`.`). `vercel.json` sets the install command (`npm ci`),
 build command (`npm run build`), and output directory (`apps/web/dist`). The React
 frontend is served as static files; `/api/*` runs the Express API as one Node.js
 function. Frontend routes such as `/leads` also work when opened directly.
+The shared package is compiled to JavaScript during installation and builds so
+the Node.js function does not need to resolve TypeScript package entry points.
 
 Connect `Athar9909/SolarOS`, choose the `main` production branch, and deploy. For
 an existing project, remove any `apps/web` Root Directory override before
