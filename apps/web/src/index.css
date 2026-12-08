@@ -48,6 +48,8 @@
   body,
   #root {
     height: 100%;
+    touch-action: pan-x pan-y;
+    overscroll-behavior: none;
   }
   /* Backdrop: canvas veil over the solar-field photo (public/solar-field.jpg). */
   body {
@@ -76,20 +78,18 @@
     background: rgb(255 255 255 / 0.5);
     border: 1px solid rgb(255 255 255 / 0.75);
     box-shadow: 0 12px 32px -16px rgb(17 19 21 / 0.28);
-    -webkit-backdrop-filter: blur(40px) saturate(1.4);
-    backdrop-filter: blur(40px) saturate(1.4);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
   }
   .glass-strong {
     background: rgb(255 255 255 / 0.78);
-    -webkit-backdrop-filter: blur(40px) saturate(1.4);
-    backdrop-filter: blur(40px) saturate(1.4);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
   }
   .glass-chip {
     background: rgb(255 255 255 / 0.55);
     border: 1px solid rgb(255 255 255 / 0.75);
     box-shadow: 0 4px 14px -8px rgb(17 19 21 / 0.25);
-    -webkit-backdrop-filter: blur(24px) saturate(1.4);
-    backdrop-filter: blur(24px) saturate(1.4);
   }
   .input {
     @apply w-full rounded-xl border border-slate-300 bg-white/85 px-3 py-2 text-sm text-ink placeholder:text-ink-subtle focus:border-ink focus:ring-2 focus:ring-ink/10 focus:outline-none disabled:bg-surface-muted disabled:text-ink-muted;
@@ -122,9 +122,36 @@
 
 /* Phones: table cells stay on one line and the table scrolls sideways inside its card. */
 @media (max-width: 767px) {
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
   .th,
   .td {
     white-space: nowrap;
+  }
+}
+
+/* Avoid repeatedly compositing blurred surfaces while scrolling on touch devices. */
+@media (pointer: coarse) {
+  .glass,
+  .glass-strong,
+  .glass-chip,
+  [class*='backdrop-blur'] {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+  .glass,
+  .glass-strong {
+    background: rgb(255 255 255 / 0.9);
+  }
+  .glass-chip,
+  [class*='backdrop-blur'] {
+    background-color: rgb(255 255 255 / 0.94);
+  }
+  body {
+    background-attachment: scroll;
   }
 }
 

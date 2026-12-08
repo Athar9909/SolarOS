@@ -13,8 +13,47 @@ export class ApiError extends Error {
 }
 
 type Opts = { method?: string; body?: unknown; form?: FormData; headers?: Record<string, string> };
+let sessionVersion = 0;
+let readVersion = 0;
+const pendingReads = new Map<string, Promise<unknown>>();
+const readCache = new Map<string, { data: unknown; until: number }>();
+
+export function resetApiSession() {
+  sessionVersion++;
+  readVersion++;
+  pendingReads.clear();
+  readCache.clear();
+}
+
+const cacheTtl = (path: string) => path === '/directory' ? 60_000 : path === '/auth/demo-accounts' ? 300_000 : 0;
 
 export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
+  const version = sessionVersion;
+  const reads = readVersion;
+  const method = opts.method ?? (opts.body !== undefined || opts.form ? 'POST' : 'GET');
+  const shareRead = method === 'GET' && !opts.headers;
+  const key = `${version}:${path}`;
+  if (shareRead) {
+    const cached = readCache.get(key);
+    if (cached && cached.until > Date.now()) return cached.data as T;
+    if (pendingReads.has(key)) return pendingReads.get(key) as Promise<T>;
+  }
+  const task = request<T>(path, { ...opts, method }, version).then((data) => {
+    if (version === sessionVersion) {
+      if (method !== 'GET') { readVersion++; readCache.clear(); pendingReads.clear(); }
+      else if (reads === readVersion && shareRead && cacheTtl(path)) readCache.set(key, { data, until: Date.now() + cacheTtl(path) });
+    }
+    return data;
+  });
+  if (shareRead) pendingReads.set(key, task);
+  try {
+    return await task;
+  } finally {
+    if (pendingReads.get(key) === task) pendingReads.delete(key);
+  }
+}
+
+async function request<T>(path: string, opts: Opts, version: number): Promise<T> {
   const headers: Record<string, string> = { ...(opts.headers ?? {}) };
   let body: BodyInit | undefined;
   if (opts.form) body = opts.form;
@@ -31,7 +70,7 @@ export async function api<T = any>(path: string, opts: Opts = {}): Promise<T> {
     data = text;
   }
   if (!res.ok) {
-    if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('auth:expired'));
+    if (res.status === 401 && version === sessionVersion && !path.startsWith('/auth/')) window.dispatchEvent(new Event('auth:expired'));
     throw new ApiError(res.status, data?.code ?? 'ERROR', data?.message ?? `Request failed (${res.status})`, data?.fieldErrors ?? null, data?.requestId ?? null);
   }
   return data as T;
@@ -65,6 +104,7 @@ export function useApi<T = any>(path: string | null) {
   }, [path]);
   useEffect(() => {
     void reload();
+    return () => { seq.current++; };
   }, [reload]);
   return { data, error, loading, reload, setData };
 }

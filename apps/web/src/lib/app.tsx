@@ -1,6 +1,6 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { Scope } from '@solar/shared';
-import { api, ApiError, post } from './api';
+import { api, ApiError, post, resetApiSession } from './api';
 
 export interface Me {
   user: { id: string; name: string; email: string; roleKey: string; roleName: string; employeeCode: string; teamName: string | null };
@@ -13,6 +13,7 @@ export interface Me {
 interface AuthState {
   me: Me | null;
   loading: boolean;
+  error: Error | null;
   refresh: () => Promise<void>;
   login: (email: string, password: string) => Promise<void>;
   logout: () => Promise<void>;
@@ -25,43 +26,58 @@ const AuthCtx = createContext<AuthState>(null as never);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [me, setMe] = useState<Me | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<Error | null>(null);
+  const authVersion = useRef(0);
   const refresh = useCallback(async () => {
+    const version = authVersion.current;
     try {
-      setMe(await api<Me>('/auth/me'));
-    } catch {
-      setMe(null);
+      const user = await api<Me>('/auth/me');
+      if (version === authVersion.current) { setMe(user); setError(null); }
+    } catch (e) {
+      if (version === authVersion.current) {
+        if (e instanceof ApiError && e.status === 401) { setMe(null); setError(null); }
+        else setError(e instanceof Error ? e : new Error('Could not reach SolarOS. Please retry.'));
+      }
     } finally {
-      setLoading(false);
+      if (version === authVersion.current) setLoading(false);
     }
   }, []);
   useEffect(() => {
     void refresh();
-    const onExpired = () => setMe(null);
+    const onExpired = () => { authVersion.current++; resetApiSession(); setMe(null); setError(null); };
     window.addEventListener('auth:expired', onExpired);
     return () => window.removeEventListener('auth:expired', onExpired);
   }, [refresh]);
   const login = useCallback(
     async (email: string, password: string) => {
+      authVersion.current++;
+      resetApiSession();
       await post('/auth/login', { email, password });
-      await refresh();
+      const user = await api<Me>('/auth/me');
+      setMe(user);
+      setError(null);
     },
-    [refresh],
+    [],
   );
   const logout = useCallback(async () => {
+    authVersion.current++;
+    resetApiSession();
     await post('/auth/logout').catch(() => undefined);
     setMe(null);
+    setError(null);
   }, []);
   const value = useMemo<AuthState>(
     () => ({
       me,
       loading,
+      error,
       refresh,
       login,
       logout,
       scope: (r, a) => me?.role.permissions[`${r}.${a}`] ?? 'none',
       can: (r, a) => (me?.role.permissions[`${r}.${a}`] ?? 'none') !== 'none',
     }),
-    [me, loading, refresh, login, logout],
+    [me, loading, error, refresh, login, logout],
   );
   return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>;
 }

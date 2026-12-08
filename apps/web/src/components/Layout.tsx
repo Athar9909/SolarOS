@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { Suspense, useEffect, useState, type ReactNode } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   Bell, BarChart3, LayoutGrid, ClipboardList, Cog, FileText, Gauge, Hammer, History, IndianRupee, LogOut, Plug, Receipt, ShieldCheck, Sun, UserRound, Users, UsersRound, X, CalendarCheck2, Contact, MapPinned,
@@ -6,7 +6,7 @@ import {
 import { api, patch, post, useApi } from '../lib/api';
 import { useAuth, useToast } from '../lib/app';
 import { timeAgo } from '../lib/format';
-import { Avatar, Button, cx, Empty } from './ui';
+import { Avatar, Button, cx, Empty, Loading } from './ui';
 
 type Item = { to: string; label: string; icon: ReactNode; show: boolean; end?: boolean; count?: number };
 
@@ -24,14 +24,24 @@ export function Layout() {
   const canFollowUps = can('activities', 'read');
   useEffect(() => setMobileOpen(false), [loc.pathname]);
   useEffect(() => {
-    const tick = () => {
-      api<{ unread: number }>('/notifications').then((r) => setUnread(r.unread)).catch(() => undefined);
-      if (canFollowUps) api<{ counts: { overdue: number } }>('/follow-ups?tab=overdue&pageSize=1').then((r) => setOverdue(r.counts.overdue)).catch(() => undefined);
+    let stopped = false;
+    let busy = false;
+    const tick = async () => {
+      if (busy || document.visibilityState === 'hidden') return;
+      busy = true;
+      try {
+        await Promise.all([
+          api<{ unread: number }>('/notifications').then((r) => { if (!stopped) setUnread(r.unread); }),
+          canFollowUps ? api<{ counts: { overdue: number } }>('/follow-ups?tab=overdue&pageSize=1').then((r) => { if (!stopped) setOverdue(r.counts.overdue); }) : Promise.resolve(),
+        ]);
+      } catch { /* The page reports request errors; badges keep their last count. */ }
+      finally { busy = false; }
     };
-    tick();
-    const t = setInterval(tick, 20000);
-    return () => clearInterval(t);
-  }, [loc.pathname, canFollowUps]);
+    void tick();
+    const t = setInterval(tick, 60000);
+    document.addEventListener('visibilitychange', tick);
+    return () => { stopped = true; clearInterval(t); document.removeEventListener('visibilitychange', tick); };
+  }, [canFollowUps]);
   if (!me) return null;
   const broad = (r: string, a: string) => ['all', 'team'].includes(scope(r, a));
   const groups: { title: string; items: Item[] }[] = [
@@ -185,7 +195,7 @@ export function Layout() {
         </header>
         <main className="flex-1 overflow-y-auto px-4 pt-4 pb-28 md:px-6 md:pt-6 lg:pb-6">
           <div className="mx-auto max-w-[1440px]">
-            <Outlet />
+            <Suspense fallback={<Loading />}><Outlet /></Suspense>
           </div>
         </main>
       </div>

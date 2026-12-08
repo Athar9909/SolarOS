@@ -159,11 +159,24 @@ redeploying. Both the web UI and `/api/v1/health` should return successfully.
 Sign in with `admin@solaros.example` and `Demo@123`, or choose a demo account.
 
 This is a **temporary demo**, using `/tmp/solaros` for the JSON database, uploads,
-and generated PDFs. Data and sessions can reset on a cold start or redeployment,
+and generated PDFs. Data can reset on a cold start or redeployment,
 and separate function instances have separate data. Use a persistent database
 and object storage before relying on saved records. Do not set `DATA_DIR` to a
 repository path on Vercel, because the deployed files are read-only. HTTPS
 cookies are enabled automatically on Vercel. Live webhooks remain disabled.
+
+Set a random **SESSION_SECRET** of at least 32 characters as a Vercel secret in
+each environment you deploy. Vercel demo logins use signed HTTP-only cookies,
+valid for `SESSION_HOURS` (12 by default), so a function restart or a request to
+another instance does not sign you out. Keep the secret stable across deployments.
+Signing out clears the browser cookie; immediate server-side token revocation
+requires a shared session store. Local deployments continue to use stored sessions.
+The function runs in Mumbai (`bom1`) to reduce latency for Indian users.
+
+Pages load on demand. Shared directory reads are cached briefly, concurrent reads
+are combined, and badge polling pauses in hidden tabs. Touch scrolling stays
+enabled while pinch, double-tap, and trackpad pinch zoom are suppressed where
+the browser permits it.
 
 Background timers do not run in the Vercel entry point. Use the existing
 administrator **Run jobs** control for demo automation. File uploads must fit

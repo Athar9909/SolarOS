@@ -1,24 +1,37 @@
-import { StrictMode } from 'react';
+import { lazy, StrictMode, Suspense } from 'react';
 import { createRoot } from 'react-dom/client';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import './index.css';
 import { Layout } from './components/Layout';
-import { Loading } from './components/ui';
+import { ErrorBox, Loading } from './components/ui';
 import { AuthProvider, ToastProvider, useAuth } from './lib/app';
-import { LoginPage } from './pages/Login';
-import { OverviewPage } from './pages/Overview';
-import { LeadsPage } from './pages/Leads';
-import { LeadDetailPage } from './pages/LeadDetail';
-import { FollowUpsPage } from './pages/FollowUps';
-import { CustomersPage, CustomerDetailPage } from './pages/Customers';
-import { EmployeesPage, TeamsPage } from './pages/Employees';
-import { SurveysPage } from './pages/Surveys';
-import { QuotationsPage, QuoteDetailPage, QuoteBuilderPage } from './pages/Quotations';
-import { OrdersPage, OrderDetailPage } from './pages/Orders';
-import { InvoicesPage, InvoiceDetailPage, PaymentsPage } from './pages/Finance';
-import { ReportsPage } from './pages/Reports';
-import { IntegrationsPage } from './pages/Integrations';
-import { RolesPage, AuditPage, SettingsPage } from './pages/Admin';
+import { installViewportGestures } from './lib/gestures';
+
+const LoginPage = lazy(() => import('./pages/Login').then((m) => ({ default: m.LoginPage })));
+const OverviewPage = lazy(() => import('./pages/Overview').then((m) => ({ default: m.OverviewPage })));
+const LeadsPage = lazy(() => import('./pages/Leads').then((m) => ({ default: m.LeadsPage })));
+const LeadDetailPage = lazy(() => import('./pages/LeadDetail').then((m) => ({ default: m.LeadDetailPage })));
+const FollowUpsPage = lazy(() => import('./pages/FollowUps').then((m) => ({ default: m.FollowUpsPage })));
+const CustomersPage = lazy(() => import('./pages/Customers').then((m) => ({ default: m.CustomersPage })));
+const CustomerDetailPage = lazy(() => import('./pages/Customers').then((m) => ({ default: m.CustomerDetailPage })));
+const EmployeesPage = lazy(() => import('./pages/Employees').then((m) => ({ default: m.EmployeesPage })));
+const TeamsPage = lazy(() => import('./pages/Employees').then((m) => ({ default: m.TeamsPage })));
+const SurveysPage = lazy(() => import('./pages/Surveys').then((m) => ({ default: m.SurveysPage })));
+const QuotationsPage = lazy(() => import('./pages/Quotations').then((m) => ({ default: m.QuotationsPage })));
+const QuoteDetailPage = lazy(() => import('./pages/Quotations').then((m) => ({ default: m.QuoteDetailPage })));
+const QuoteBuilderPage = lazy(() => import('./pages/Quotations').then((m) => ({ default: m.QuoteBuilderPage })));
+const OrdersPage = lazy(() => import('./pages/Orders').then((m) => ({ default: m.OrdersPage })));
+const OrderDetailPage = lazy(() => import('./pages/Orders').then((m) => ({ default: m.OrderDetailPage })));
+const InvoicesPage = lazy(() => import('./pages/Finance').then((m) => ({ default: m.InvoicesPage })));
+const InvoiceDetailPage = lazy(() => import('./pages/Finance').then((m) => ({ default: m.InvoiceDetailPage })));
+const PaymentsPage = lazy(() => import('./pages/Finance').then((m) => ({ default: m.PaymentsPage })));
+const ReportsPage = lazy(() => import('./pages/Reports').then((m) => ({ default: m.ReportsPage })));
+const IntegrationsPage = lazy(() => import('./pages/Integrations').then((m) => ({ default: m.IntegrationsPage })));
+const RolesPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.RolesPage })));
+const AuditPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.AuditPage })));
+const SettingsPage = lazy(() => import('./pages/Admin').then((m) => ({ default: m.SettingsPage })));
+
+installViewportGestures();
 
 function Home() {
   const { can, scope } = useAuth();
@@ -28,12 +41,13 @@ function Home() {
 }
 
 function Root() {
-  const { me, loading } = useAuth();
+  const { me, loading, error, refresh } = useAuth();
   if (loading) return <Loading label="Starting…" />;
-  if (!me) return <LoginPage />;
+  if (!me && error) return <div className="mx-auto max-w-lg p-6"><ErrorBox error={error} onRetry={() => void refresh()} /></div>;
+  if (!me) return <Suspense fallback={<Loading />}><LoginPage /></Suspense>;
   return (
     <Routes>
-      <Route element={<Layout />}>
+      <Route element={<Layout key={me.user.id} />}>
         <Route index element={<Home />} />
         <Route path="leads" element={<LeadsPage />} />
         <Route path="my-leads" element={<LeadsPage mine />} />

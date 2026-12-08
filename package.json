@@ -18,7 +18,7 @@
     "reset": "npm run seed -w @solar/api",
     "demo-files": "npm run demo-files -w @solar/api",
     "typecheck": "npm run typecheck -w @solar/shared && npm run typecheck -w @solar/api && npm run typecheck -w @solar/web && tsc --noEmit -p tsconfig.json",
-    "test": "npm run test -w @solar/api"
+    "test": "npm run test -w @solar/api && node --import tsx --test apps/web/tests/*.test.ts"
   },
   "devDependencies": {
     "concurrently": "^9.1.2"

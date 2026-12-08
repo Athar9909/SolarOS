@@ -10,6 +10,7 @@ const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'solaros-vercel-test-'));
 process.env.VERCEL = '1';
 process.env.DATA_DIR = dataDir;
 process.env.LOG_SILENT = 'true';
+process.env.SESSION_SECRET = 'solaros-test-only-secret-not-for-deployment';
 delete process.env.COOKIE_SECURE;
 
 // Import the actual deployed entry point with an empty database directory.
@@ -48,9 +49,21 @@ it('logs in and reuses the secure session cookie across function requests', asyn
   assert.match(cookie, /; Secure/i);
   assert.match(cookie, /; HttpOnly/i);
 
+  // Simulate another instance/cold start with fresh data and no login session rows.
+  const { replaceDb } = await import('../src/db/store.js');
+  const { buildSeedDb } = await import('../src/seed/seed.js');
+  replaceDb(buildSeedDb());
+
   const me = await fetch(`${base}/api/v1/auth/me`, { headers: { cookie: cookie.split(';')[0] } });
   assert.equal(me.status, 200);
   assert.equal((await me.json()).user.email, 'admin@solaros.example');
+
+  const tampered = await fetch(`${base}/api/v1/auth/me`, { headers: { cookie: cookie.split(';')[0] + 'x' } });
+  assert.equal(tampered.status, 401);
+
+  const logout = await fetch(`${base}/api/v1/auth/logout`, { method: 'POST', headers: { cookie: cookie.split(';')[0] } });
+  assert.equal(logout.status, 200);
+  assert.match(logout.headers.get('set-cookie')!, /solar_sid=;/);
 });
 
 it('returns JSON for unknown API paths instead of frontend HTML', async () => {

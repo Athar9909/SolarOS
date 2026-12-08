@@ -2,17 +2,20 @@ import crypto from 'node:crypto';
 import type { NextFunction, Request, Response } from 'express';
 import { db, tx } from '../db/store.js';
 import type { Ctx } from '../services/core.js';
-import { config } from './config.js';
+import { config, isVercel } from './config.js';
+import { signSession, verifySession } from './sessionToken.js';
 import { tooMany, unauthorizedErr } from './authErrors.js';
 import { nowIso } from './time.js';
 import { uid } from './util.js';
 
 export const SESSION_COOKIE = 'solar_sid';
 const hashToken = (t: string) => crypto.createHash('sha256').update(t).digest('hex');
+const signedDemoSessions = isVercel && config.demoMode;
 
 export function createSession(userId: string): { token: string; expiresAt: string } {
-  const token = crypto.randomBytes(32).toString('hex');
   const expiresAt = new Date(Date.now() + config.sessionHours * 3600 * 1000).toISOString();
+  if (signedDemoSessions) return { token: signSession(userId, expiresAt, config.sessionSecret), expiresAt };
+  const token = crypto.randomBytes(32).toString('hex');
   tx((d) => {
     // prune expired sessions
     const now = nowIso();
@@ -24,6 +27,8 @@ export function createSession(userId: string): { token: string; expiresAt: strin
 
 export function destroySession(token: string | undefined) {
   if (!token) return;
+  // Signed demo sessions are removed by clearing the browser's HTTP-only cookie.
+  if (signedDemoSessions) return;
   const h = hashToken(token);
   tx((d) => {
     d.sessions = d.sessions.filter((s) => s.tokenHash !== h);
@@ -34,9 +39,11 @@ export function sessionMiddleware(req: Request, _res: Response, next: NextFuncti
   const token = req.cookies?.[SESSION_COOKIE] as string | undefined;
   if (token) {
     const d = db();
-    const h = hashToken(token);
-    const s = d.sessions.find((x) => x.tokenHash === h && x.expiresAt > nowIso());
-    const user = s ? d.users.find((u) => u.id === s.userId && u.active) : undefined;
+    const tokenHash = signedDemoSessions ? null : hashToken(token);
+    const sessionUserId = signedDemoSessions
+      ? verifySession(token, config.sessionSecret)
+      : d.sessions.find((x) => x.tokenHash === tokenHash && x.expiresAt > nowIso())?.userId;
+    const user = sessionUserId ? d.users.find((u) => u.id === sessionUserId && u.active) : undefined;
     const role = user ? d.roles.find((r) => r.id === user.roleId) : undefined;
     if (user && role) req.ctx = { user, role, requestId: req.requestId ?? null };
   }
